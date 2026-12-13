@@ -37,3 +37,23 @@ body{background:radial-gradient(ellipse at 85% 0%,#20273955,transparent 55%),#0c
 .modal-card{max-height:calc(100dvh - 40px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#445574 transparent}
 
 #draft-options[hidden]{display:none}
+
+
+/* UI polish & micro-interactions. */
+.pot-label strong,.wallet strong,.action-badge,.simple-table p{font-variant-numeric:tabular-nums}
+.player-caption{gap:5px}
+.remove-bot{width:19px;height:19px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#1a2232;border:1px solid #39465e;color:#8c9cb8;font-size:11px;line-height:1;flex-shrink:0}
+.remove-bot:hover{background:#3b232d;border-color:#b15c6e;color:#f6b8c4}
+.my-hand-label{z-index:4;margin-bottom:10px;background:#162133eb;border-color:#7c94bb80;backdrop-filter:blur(8px)}
+.table-focus .my-hand-label{margin-bottom:8px}
+.game-toolbar .icon-button.is-sound-on{border-color:#e9bc7688;background:#e9bc7618;color:#f0cf99}
+.game-toolbar .icon-button:hover,.game-toolbar .btn.outline:hover{border-color:#627392;background:#1f2738}
+.simple-table{transition:background .18s,border-color .18s;padding:22px 14px;border-radius:8px}
+.simple-table:hover{background:#151a25;border-color:#364056}
+.fantasy-mode,.avatar-tile{transition:transform .18s,border-color .18s,box-shadow .18s}
+.fantasy-mode:hover{border-color:#626989;transform:translateY(-2px);box-shadow:0 10px 28px #0004}
+.avatar-tile:not(.avatar-unavailable):hover{border-color:color-mix(in srgb,var(--avatar-color) 65%,#172033);transform:translateY(-2px);box-shadow:0 10px 24px #0004}
+.nav-link{transition:color .15s}
+.nav-link:hover{color:#e8ecf5}
+.connection-label .status-dot:not(.offline){background:#77d49c;box-shadow:0 0 0 3px #77d49c24}
+.connection-label .status-dot.offline{background:#d96b78;box-shadow:0 0 0 3px #d96b7824}

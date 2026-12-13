@@ -141,11 +141,27 @@ function advanceRiverWindow(t){
   if(t.powerWindow.queue.length){t.powerWindow.candidate=t.powerWindow.queue[0];t.powerWindow.until=Date.now()+8000;}else{t.powerWindow=null;resumeRiver(t);}
 }
 export function passRiver(t,id){if(t.powerWindow?.candidate!==id)throw Error('Wait for your river window.');advanceRiverWindow(t);}
+export function shouldBotReplaceRiver(t,p){
+  const rank=evaluate([...p.cards,...t.board]);
+  if(rank[0]>=2)return false;
+  if(rank[0]===1&&p.cards.some(c=>c.r===rank[1])&&rank[1]>=10)return false;
+  return randomInt(100)<75;
+}
 export function botPower(t,p){
   if(!powerAvailability(t,p).available)return false;
-  if(p.avatar==='oracle'&&randomInt(100)<30){usePower(t,p.id,{targetId:t.players.find(x=>x.id!==p.id&&x.inHand&&!x.folded).id});return true;}
-  if(p.avatar==='illusionist'&&randomInt(100)<35){usePower(t,p.id,{cardIndex:p.cards[0].r<=p.cards[1].r?0:1});return true;}
-  if(p.avatar==='thief'&&randomInt(100)<75){usePower(t,p.id);return true;}return false;
+  if(p.avatar==='oracle'){
+    const targets=t.players.filter(x=>x.id!==p.id&&x.inHand&&!x.folded).sort((a,b)=>(b.total||0)-(a.total||0)||b.stack-a.stack);
+    if(targets.length&&randomInt(100)<35){usePower(t,p.id,{targetId:targets[0].id});return true;}
+  }
+  if(p.avatar==='illusionist'){
+    const [a,b]=p.cards,paired=a.r===b.r,strong=Math.min(a.r,b.r)>=11||(a.s===b.s&&Math.max(a.r,b.r)>=12);
+    if(!paired&&!strong&&randomInt(100)<40){usePower(t,p.id,{cardIndex:a.r<=b.r?0:1});return true;}
+  }
+  if(p.avatar==='thief'){
+    const strength=t.board.length?evaluate([...p.cards,...t.board])[0]:p.cards[0].r===p.cards[1].r||Math.max(...p.cards.map(c=>c.r))>=13?2:0;
+    if(strength<2&&randomInt(100)<80){usePower(t,p.id);return true;}
+  }
+  return false;
 }
 function event(t,p,kind,points,detail){
   const f=t.fantasy,id=`${f.id}:${t.hand}:${p.id}:${kind}`;

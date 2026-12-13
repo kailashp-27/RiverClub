@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {deck,rank5,evaluate,startHand,act,legal,botAction,settle,describeHand} from '../engine.js';
+import {deck,rank5,evaluate,startHand,act,legal,botAction,botStrength,settle,describeHand} from '../engine.js';
 import {rankings,exampleCards} from '../public/table-ui.js';
 const cards=s=>s.split(' ').map(s=>({r:'23456789TJQKA'.indexOf(s[0])+2,s:s[1]}));
 function table(stacks=[10000,10000,10000]){return {players:stacks.map((stack,seat)=>({id:String(seat),name:`P${seat}`,seat,stack})),sb:50,bb:100,phase:'waiting',hand:0,dealer:5,log:[]};}
@@ -79,4 +79,12 @@ test('500 simulated bot hands maintain legal action and chip conservation',()=>{
     assert.equal(t.players.reduce((s,p)=>s+p.stack,0),total);assert.ok([0,3,4,5].includes(t.board.length));
     const exposed=t.players.filter(p=>p.inHand).flatMap(p=>p.cards).concat(t.board);assert.equal(new Set(exposed.map(c=>c.r+c.s)).size,exposed.length);
   }
+});
+
+test('botStrength recognizes suited connectors and postflop flush or straight draws',()=>{
+  assert.equal(botStrength(cards('As Ad')),3);
+  assert.equal(botStrength(cards('8s 7s')),1);
+  assert.equal(botStrength(cards('7d 2c')),0);
+  assert.equal(botStrength(cards('Ah 9h'),cards('2h 5h Kd')),1);
+  assert.equal(botStrength(cards('8c 9d'),cards('7s Th 2c')),1);
 });

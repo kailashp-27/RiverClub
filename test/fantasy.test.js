@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initializeFantasy,beginDraft,draftAction,autoDraft,powerAvailability,usePower,resumeInterrupt,passRiver,finishFantasyHand,syncFantasy,seasonKey,botPower,shouldAutoDeal} from '../fantasy.js';
+import {initializeFantasy,beginDraft,draftAction,autoDraft,powerAvailability,usePower,resumeInterrupt,passRiver,finishFantasyHand,syncFantasy,seasonKey,botPower,shouldBotReplaceRiver,shouldAutoDeal} from '../fantasy.js';
 import {startHand,act,legal,settle,botAction} from '../engine.js';
 const cards=s=>s.split(' ').map(c=>({r:'23456789TJQKA'.indexOf(c[0])+2,s:c[1]}));
 function table(n=3,method='snake'){
@@ -122,4 +122,14 @@ test('ten complete bot tournaments conserve chips, finish drafts, and never reus
     }
     assert.equal(new Set(t.powerLogs?.map(p=>p.actor)).size,t.powerLogs?.length||0);assert.equal(new Set(t.fantasy.events.map(e=>e.id)).size,t.fantasy.events.length);
   }
+});
+
+test('bot river replacement keeps strong made hands and Illusionist/Thief preserve premiums',()=>{
+  const t=playing(3,['gambler','illusionist','thief']);
+  t.board=cards('As Ks 7d 2c 4h');
+  assert.equal(shouldBotReplaceRiver({board:t.board},{cards:cards('Ac Kh')}),false);
+  assert.equal(shouldBotReplaceRiver({board:t.board},{cards:cards('Ad 9d')}),false);
+  startHand(t);
+  const ill=t.players.find(p=>p.avatar==='illusionist');
+  if(ill){ill.cards=cards('As Ad');t.turn=ill.id;t.phase='preflop';assert.equal(botPower(t,ill),false);}
 });

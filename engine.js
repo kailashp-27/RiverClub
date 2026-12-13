@@ -148,16 +148,37 @@ export function settle(t) {
   finishFantasyHand(t);
   for(const p of remaining) if(payouts[p.id]) log(t,`${p.name} wins $${(payouts[p.id]/100).toFixed(2)} · ${t.result.labels[p.id]}`);
 }
+export function botStrength(cards,board=[]) {
+  if(!board.length) {
+    const [a,b]=cards,hi=Math.max(a.r,b.r),lo=Math.min(a.r,b.r),suited=a.s===b.s,gap=hi-lo;
+    if(a.r===b.r) return hi>=10?3:2;
+    if((hi>=13&&lo>=11)||(suited&&hi===14&&lo>=10)) return 2;
+    if((suited&&gap<=2&&hi>=7)||(hi>=12&&lo>=10)||(hi===14&&(suited||lo>=9))) return 1;
+    return 0;
+  }
+  const all=[...cards,...board],cat=evaluate(all)[0];
+  let strength=cat>=3?3:cat;
+  if(board.length<5&&strength<2) {
+    const suitCounts={};for(const c of all)suitCounts[c.s]=(suitCounts[c.s]||0)+1;
+    const flushDraw=cards.some(c=>suitCounts[c.s]>=4);
+    const ranks=[...new Set(all.map(c=>c.r))].sort((a,b)=>a-b);if(ranks.includes(14))ranks.unshift(1);
+    let straightDraw=false;
+    for(let i=0;i<=ranks.length-4;i++)if(ranks[i+3]-ranks[i]<=4&&cards.some(c=>c.r>=ranks[i]&&c.r<=ranks[i+3]))straightDraw=true;
+    if(flushDraw||straightDraw) strength=Math.min(2,strength+1);
+  }
+  return strength;
+}
 export function botAction(t,p) {
   const l=legal(t,p); if(!l) return;
-  const pair=p.cards[0].r===p.cards[1].r, high=Math.max(...p.cards.map(c=>c.r));
-  const strength=t.board.length?evaluate([...p.cards,...t.board])[0]:pair?2:high>=12?1:0;
-  const pressure=l.fullCall/Math.max(t.bb,t.players.reduce((s,p)=>s+p.total,0));
+  const strength=botStrength(p.cards,t.board);
+  const pot=t.players.reduce((s,x)=>s+x.total,0);
+  const pressure=l.fullCall/Math.max(t.bb,pot+l.fullCall);
   const roll=randomInt(100)/100;
-  if(l.canRaise&&(t.streetRaises||0)<2&&(strength>=2?roll<.32:roll<.07)) {
-    const pot=t.players.reduce((s,p)=>s+p.total,0);
-    const amount=Math.min(l.maxRaiseTo,Math.max(l.minRaiseTo,t.currentBet+Math.max(t.bb*2,Math.floor(pot*.55))));
+  const raiseChance=strength>=3?.55:strength===2?.34:strength===1&&!t.board.length?.12:strength===1?.09:.04;
+  if(l.canRaise&&(t.streetRaises||0)<2&&roll<raiseChance) {
+    const target=t.currentBet+Math.max(t.bb*2,Math.floor(pot*(strength>=3?.75:.55)));
+    const amount=Math.min(l.maxRaiseTo,Math.max(l.minRaiseTo,target));
     act(t,p.id,'raise',amount);
-  } else if(l.fullCall&&((strength===0&&pressure>.22&&roll<.65)||(pressure>1&&strength<2&&roll<.8))) act(t,p.id,'fold');
+  } else if(l.fullCall&&((strength===0&&pressure>.2&&roll<.72)||(strength===1&&pressure>.45&&roll<.6)||(pressure>.75&&strength<2&&roll<.85))) act(t,p.id,'fold');
   else act(t,p.id,l.fullCall?'call':'check');
 }

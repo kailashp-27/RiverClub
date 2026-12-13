@@ -5,7 +5,7 @@ import {randomUUID, randomBytes} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {startHand,act,legal,botAction,log,describeHand} from './engine.js';
 import {STARTING_BALANCE,DAILY_BONUS,nextNoon,initializeWallet,creditDailyBonus} from './wallet.js';
-import {initializeFantasy,beginDraft,draftAction,autoDraft,powerAvailability,usePower,passRiver,botPower,resumeInterrupt,syncFantasy,seasonKey,finishTournament,shouldAutoDeal} from './fantasy.js';
+import {initializeFantasy,beginDraft,draftAction,autoDraft,powerAvailability,usePower,passRiver,botPower,shouldBotReplaceRiver,resumeInterrupt,syncFantasy,seasonKey,finishTournament,shouldAutoDeal} from './fantasy.js';
 
 const root=path.dirname(fileURLToPath(import.meta.url));
 const dataDir=process.env.DATA_DIR||path.join(root,'data'); fs.mkdirSync(dataDir,{recursive:true});
@@ -156,7 +156,7 @@ setInterval(()=>{
       if(t.powerWindow){
         const p=t.players.find(p=>p.id===t.powerWindow.candidate),key=`river:${t.hand}:${p.id}:${t.powerWindow.until}`;
         if(timers.get(t.id)?.key!==key)timers.set(t.id,{key,at:Date.now()+1000});
-        if(p.bot&&Date.now()>timers.get(t.id).at||Date.now()>t.powerWindow.until){if(p.bot&&Date.now()<=t.powerWindow.until&&Math.random()<.5)usePower(t,p.id);else passRiver(t,p.id);timers.delete(t.id);broadcast();}continue;
+        if(p.bot&&Date.now()>timers.get(t.id).at||Date.now()>t.powerWindow.until){if(p.bot&&Date.now()<=t.powerWindow.until&&shouldBotReplaceRiver(t,p))usePower(t,p.id);else passRiver(t,p.id);timers.delete(t.id);broadcast();}continue;
       }
     }
     if(!active(t)||!t.turn) {timers.delete(t.id);continue;}

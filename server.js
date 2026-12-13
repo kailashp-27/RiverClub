@@ -21,7 +21,7 @@ const streams=new Map(); const botNames=['Atlas','Luna','Maverick','Cleo','Ace',
 const seated=id=>state.tables.find(t=>t.players.some(p=>p.id===id&&!p.left));
 function view(t,id) {
   const me=t.players.find(p=>p.id===id);
-  return {...t,deck:undefined,handSecrets:undefined,privateKnowledge:undefined,discards:undefined,intel:t.privateKnowledge?.[id]||null,power:powerAvailability(t,me),handInfo:me?.cards?.length?describeHand([...me.cards,...t.board]):null,owner:t.owner===id,log:undefined,players:t.players.map(p=>({...p,cards:p.id===id||(t.result?.showdown&&p.inHand&&!p.folded)?p.cards:p.cards?.map(()=>null)})),legal:legal(t,me),pot:t.phase==='complete'?t.pot:t.players.reduce((s,p)=>s+(p.total||0),0)};
+  return {...t,deck:undefined,handSecrets:undefined,privateKnowledge:undefined,discards:undefined,intel:t.privateKnowledge?.[id]||null,power:powerAvailability(t,me),handInfo:me?.cards?.length?describeHand([...me.cards,...t.board]):null,owner:t.owner===id,log:undefined,feed:(t.log||[]).slice(0,30),players:t.players.map(p=>({...p,cards:p.id===id||(t.result?.showdown&&p.inHand&&!p.folded)?p.cards:p.cards?.map(()=>null)})),legal:legal(t,me),pot:t.phase==='complete'?t.pot:t.players.reduce((s,p)=>s+(p.total||0),0)};
 }
 function snapshot(id) {
   const u=state.users[id],t=seated(id);
@@ -79,6 +79,11 @@ function command(u,body){
       p.place=t.players.filter(p=>!p.eliminated).length;p.eliminated=true;t.fantasy.forfeited=(t.fantasy.forfeited||0)+p.stack;p.stack=0;finishTournament(t);break;
     }
     case 'start': if(!t||t.owner!==u.id) throw Error('Only the host can deal.'); if(active(t)) throw Error('A hand is already in progress.'); t.autoDealAt=null; startHand(t); break;
+    case 'chat': {
+      if(!t) throw Error('Join a table first.');
+      const text=cleanName(body.text,120); if(!text) throw Error('Enter a message.');
+      log(t,text,{chat:true,author:u.name}); break;
+    }
     case 'autoDeal': {
       if(!t||t.owner!==u.id) throw Error('Only the host can toggle auto-deal.');
       t.autoDeal=!t.autoDeal;

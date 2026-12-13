@@ -44,7 +44,7 @@ export function describeHand(cards) {
   const details=[`${rankName(r[1])} high`,`Pair of ${rankName(r[1])}s`,`${rankName(r[1])}s and ${rankName(r[2])}s`,`Three ${rankName(r[1])}s`,`${rankName(r[1])}-high straight`,`${rankName(r[1])}-high flush`,`${rankName(r[1])}s full of ${rankName(r[2])}s`,`Four ${rankName(r[1])}s`,royal?'A · K · Q · J · 10, same suit':`${rankName(r[1])}-high straight flush`];
   return {category:royal?9:r[0],label:royal?'Royal flush':handNames[r[0]],detail:details[r[0]],cards:best.cards,starting:false};
 }
-export function log(t,text) { t.log.unshift({text,at:Date.now()}); t.log=t.log.slice(0,70); }
+export function log(t,text,meta={}) { t.log.unshift({text,at:Date.now(),...meta}); t.log=t.log.slice(0,70); }
 const next = (t,from,predicate) => { for(let i=1;i<=6;i++) { const seat=(from+i)%6,p=t.players.find(p=>p.seat===seat); if(p&&predicate(p)) return p; } return null; };
 const alive = t => t.players.filter(p=>p.inHand&&!p.folded);
 const actionable = p => p.inHand&&!p.folded&&p.stack>0;
@@ -146,7 +146,7 @@ export function settle(t) {
   t.result={payouts,awards,refunds,steals,pots:details,showdown:remaining.length>1,hands:remaining.length>1?Object.fromEntries(remaining.map(p=>[p.id,describeHand([...p.cards,...t.board])])):{},labels:Object.fromEntries(remaining.map(p=>[p.id,remaining.length>1?describeHand([...p.cards,...t.board]).label:'Everyone folded']))};
   for(const id of Object.keys(steals))t.result.labels[id]='The Rake · 10% of main pot';
   finishFantasyHand(t);
-  for(const p of remaining) if(payouts[p.id]) log(t,`${p.name} wins $${(payouts[p.id]/100).toFixed(2)} · ${t.result.labels[p.id]}`);
+  for(const p of remaining) if(payouts[p.id]) log(t,`${p.name} wins ${t.mode==='fantasy'?`${payouts[p.id].toLocaleString()} chips`:`$${(payouts[p.id]/100).toFixed(2)}`} · ${t.result.labels[p.id]}`);
 }
 export function botStrength(cards,board=[]) {
   if(!board.length) {

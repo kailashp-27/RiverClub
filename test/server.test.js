@@ -30,6 +30,10 @@ test('two-player multiplayer flow, privacy, wallet accounting, and persistence',
     const pushed=new TextDecoder().decode((await reader.read()).value);assert.ok(pushed.includes('preflop'),'other players receive live state');controller.abort();
     const av=await get(a.token),bv=await get(b.token);assert.equal(av.table.deck,undefined);assert.ok(av.table.players.find(p=>p.id===a.user.id).cards.every(Boolean));assert.deepEqual(av.table.players.find(p=>p.id===b.user.id).cards,[null,null]);assert.deepEqual(bv.table.players.find(p=>p.id===a.user.id).cards,[null,null]);
     assert.equal(av.table.handInfo.cards.length,2);assert.equal(av.table.handInfo.starting,true);assert.equal(av.table.log,undefined);
+    assert.ok(Array.isArray(av.table.feed)&&av.table.feed.length>0);
+    assert.equal((await post('action',{action:'chat',text:''},a.token)).status,400);
+    const ch=await post('action',{action:'chat',text:'Good luck!'},a.token);assert.equal(ch.status,200);
+    assert.equal(ch.data.table.feed[0].text,'Good luck!');assert.equal(ch.data.table.feed[0].chat,true);assert.equal(ch.data.table.feed[0].author,'Alice');
     assert.equal((await post('action',{action:'leave'},a.token)).status,400);
     const actor=av.table.turn===a.user.id?a:b;
     assert.equal((await post('action',{action:'bet',type:'fold'},actor.token)).status,200);

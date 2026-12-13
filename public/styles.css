@@ -60,3 +60,23 @@ body{background:radial-gradient(ellipse at 85% 0%,#20273955,transparent 55%),#0c
 .hotkey{font-size:9px;font-family:monospace;padding:2px 5px;border-radius:3px;border:1px solid currentColor;opacity:.55;margin-left:4px;line-height:1}
 .btn.is-autodeal-on{border-color:#e9bc7688;background:#e9bc7618;color:#f0cf99}
 @media(max-width:700px){.hotkey{display:none}}
+.game-layout.with-feed{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:18px;align-items:start}
+.btn.is-feed-on{border-color:#e9bc7688;background:#e9bc7618;color:#f0cf99}
+.table-feed-drawer{background:#141925;border:1px solid #303a4f;border-radius:9px;display:flex;flex-direction:column;height:640px;max-height:80dvh;overflow:hidden}
+.feed-header{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid #283145;font-size:12px;color:#e7ecf7}
+.feed-header .icon-button{padding:6px;border-color:#344058}
+.feed-list{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin;scrollbar-color:#3d4a66 transparent}
+.feed-item{border-bottom:1px solid #222a3b;padding-bottom:8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.feed-item p{margin:0;font-size:11px;line-height:1.45;color:#a8b5cc;flex:1;min-width:140px;word-break:break-word}
+.feed-item time{font-size:9px;color:#667896;margin-left:auto;font-variant-numeric:tabular-nums}
+.feed-chat{background:#1b2334;border:1px solid #2d3952;border-radius:6px;padding:8px 10px}
+.feed-chat strong{font-size:10px;color:#e9bc76;font-weight:600}
+.feed-chat p{color:#e6ecf8}
+.feed-empty{color:#7889a6;font-size:11px;margin:20px 0;text-align:center}
+.quick-emotes{display:flex;gap:6px;padding:8px 12px 0;flex-wrap:wrap}
+.quick-emotes button{background:#1b2232;border:1px solid #333e56;border-radius:4px;color:#c2cee3;font-size:10px;padding:5px 8px}
+.quick-emotes button:hover{border-color:#e9bc7688;color:#f0cf99}
+.chat-form{display:flex;gap:8px;padding:10px 12px 12px;border-top:1px solid #262f42;margin-top:8px}
+.chat-form input{flex:1;min-width:0;background:#0e131e;border:1px solid #344058;border-radius:5px;padding:8px 10px;color:#eef2fb;font-size:11px}
+.chat-form .btn{min-height:32px;padding:6px 12px;font-size:10px}
+@media(max-width:960px){.game-layout.with-feed{grid-template-columns:1fr}.table-feed-drawer{height:320px}}

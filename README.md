@@ -57,21 +57,22 @@ Set `PORT` to change the default 3000 port and `DATA_DIR` to move the persistenc
 - `POST /api/session`: `{ token? , name? }`, returns a guest token and personalized state.
 - `GET /api/state`: personalized snapshot.
 - `GET /api/events`: authenticated SSE stream; the browser uses streaming fetch to keep the bearer token out of URLs.
-- `POST /api/action`: `{ action, ...args }` for `create`, `join`, `bot`, `removeBot`, `start`, `bet`, `rebuy`, `leave`, `profile`.
+- `POST /api/action`: `{ action, ...args }` for `create`, `join`, `bot`, `removeBot`, `start`, `autoDeal`, `bet`, `rebuy`, `chat`, `leave`, `profile`.
 
 All endpoints except session creation require `Authorization: Bearer <token>`. The server never sends the deck or an opponent’s private cards before showdown.
 
 ## At-table interface
 
 - **Fullscreen** enters a table-only view with betting controls and a quick exit. If native fullscreen is unavailable, table focus mode still hides the app navigation. The hand guide remains available.
-- Player seats display color-coded checks, calls, raises, folds, all-ins, and a countdown while thinking. The last action stays visible in a compact strip; there is no activity sidebar.
+- Player seats display color-coded checks, calls, raises, folds, all-ins, and a countdown while thinking. The last action stays visible in a compact strip, and **Log & chat** toggles a collapsible public hand log with quick table reactions.
+- Hosts can toggle **Auto-deal** for a 4-second countdown between hands, and desktop players can use `F` (Fold), `C` (Check/Call), and `R` (Raise) keyboard shortcuts.
 - **Hand guide** shows ten ranked five-card examples with explanations. Royal flush is listed separately as the highest straight flush. The current hand category is highlighted. The action clock continues while the guide is open.
 - Your best made hand is shown directly above your hole cards and updated on the flop, turn, and river. Selected cards are outlined. This describes the current cards, not win probability; preflop labels describe only your starting cards.
 - The result banner names the winners, their awarded pots, and their best five at showdown. Uncalled bet refunds are tracked separately from winnings. Fold wins do not reveal the winner’s cards.
 
 ## Fantasy tournaments
 
-Open **Fantasy** in the navigation. Try **Snake draft** or **Chip auction** with five bots, or choose **Host with friends**. In the private-table dialog select Fantasy tournament and a draft method. Entry fees ($50, $100, $200, or $1,000 in free play dollars) are separate from the 10,000 tournament chips. Tournament blinds start at 50/100, doubling every five hands. Rebuys and mid-tournament cash-outs are disabled. The last player with chips wins the whole entry pool, credited once to their free wallet. Bots' entry fees are virtual play credits.
+Open **Fantasy** in the navigation. Try **Snake draft** or **Chip auction** with five bots, or choose **Host with friends**. In the table-creation dialog select Fantasy tournament, a draft method, blind speed (Turbo every 3 hands, Standard every 5, or Deep every 8), and Private or Public lobby visibility. Entry fees ($50, $100, $200, or $1,000 in free play dollars) are separate from the 10,000 tournament chips. Tournament blinds start at 50/100, doubling at the chosen interval. Rebuys and mid-tournament cash-outs are disabled. The last player with chips wins the whole entry pool, credited once to their free wallet. Bots' entry fees are virtual play credits.
 
 - Snake: two rounds, forward then reverse seat order. Three licenses per archetype provide twelve contracts. Choose one active persona after drafting two contracts; the other is a reserve choice, not another power.
 - Auction: two licenses per archetype, auctioned one at a time. Unassigned players bid in turn, in 100-chip increments, retaining at least 100 chips. Winning bids are removed from the tournament chip supply. A pass exits that lot. If all pass without bids, the first unassigned seat gets the contract free; the last unassigned player gets the next contract free. Each player receives one active persona.

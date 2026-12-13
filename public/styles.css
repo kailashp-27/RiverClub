@@ -57,3 +57,6 @@ body{background:radial-gradient(ellipse at 85% 0%,#20273955,transparent 55%),#0c
 .nav-link:hover{color:#e8ecf5}
 .connection-label .status-dot:not(.offline){background:#77d49c;box-shadow:0 0 0 3px #77d49c24}
 .connection-label .status-dot.offline{background:#d96b78;box-shadow:0 0 0 3px #d96b7824}
+.hotkey{font-size:9px;font-family:monospace;padding:2px 5px;border-radius:3px;border:1px solid currentColor;opacity:.55;margin-left:4px;line-height:1}
+.btn.is-autodeal-on{border-color:#e9bc7688;background:#e9bc7618;color:#f0cf99}
+@media(max-width:700px){.hotkey{display:none}}

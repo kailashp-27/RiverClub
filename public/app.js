@@ -10,7 +10,7 @@ const icons={expand:'<path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/>',trophy:'<p
 const icon=(n,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[n]||icons.grid}</svg>`;
 let focusMode=false,selectedSeason=null;
 let state=null,token=localStorage.getItem('river-token'),view='lobby',busy=false;
-let sound=localStorage.getItem('river-sound')==='true',lastTurn=null,streamController,lastViewKey=null,lastDeadline=null;
+let sound=localStorage.getItem('river-sound')==='true',lastTurn=null,lastHand=null,lastPhase=null,lastPowerAt=null,streamController,lastViewKey=null,lastDeadline=null;
 const suit={s:'♠',h:'♥',d:'♦',c:'♣'};
 const card=(c,cls='')=>c?`<span class="card ${c.s==='h'||c.s==='d'?'red':''} ${cls}"><span>${({11:'J',12:'Q',13:'K',14:'A'})[c.r]||c.r}<small>${suit[c.s]}</small></span><b>${suit[c.s]}</b></span>`:`<span class="card back ${cls}"><i>♠</i></span>`;
 const logo=`<span class="brand-mark">♠</span><span>river<span class="brand-light">club</span><small>THE NEXT HAND IS YOURS.</small></span>`;
@@ -19,8 +19,28 @@ async function api(action,data={}){
   if(busy)return;busy=true;
   try{const res=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({action,...data})});const result=await res.json();if(!res.ok)throw Error(result.error);state=result;render();return result;}catch(e){toast(e.message);}finally{busy=false;}
 }
-function beep(){if(!sound)return;try{const ctx=new AudioContext(),o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=620;g.gain.value=.035;o.start();g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.25);o.stop(ctx.currentTime+.25);o.onended=()=>ctx.close();}catch{}}
-function update(next){if(next.table?.turn===next.user.id&&lastTurn!==next.table?.deadline)beep();lastTurn=next.table?.deadline;state=next;render();}
+function playCue(kind='turn'){
+  if(!sound)return;
+  try{
+    const ctx=new AudioContext(),now=ctx.currentTime;
+    const tone=(freq,start,dur,gain=.03)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.setValueAtTime(freq,now+start);g.gain.setValueAtTime(gain,now+start);g.gain.exponentialRampToValueAtTime(.0008,now+start+dur);o.start(now+start);o.stop(now+start+dur);return o;};
+    if(kind==='deal'){tone(390,0,.08,.02);tone(520,.06,.09,.022).onended=()=>ctx.close();}
+    else if(kind==='win'){tone(523,0,.16,.03);tone(659,.09,.24,.032).onended=()=>ctx.close();}
+    else if(kind==='power'){tone(440,0,.12,.025);tone(880,.08,.2,.028).onended=()=>ctx.close();}
+    else{tone(620,0,.22,.032).onended=()=>ctx.close();}
+  }catch{}
+}
+function update(next){
+  const t=next.table;
+  if(t){
+    if(t.phase==='complete'&&lastPhase&&lastPhase!=='complete'&&(t.result?.awards?.[next.user.id]||0)>0)playCue('win');
+    else if(t.lastPower?.at&&t.lastPower.at!==lastPowerAt)playCue('power');
+    else if(t.hand&&t.hand!==lastHand)playCue('deal');
+    else if(t.turn===next.user.id&&lastTurn!==t.deadline)playCue('turn');
+  }
+  lastTurn=t?.deadline??null;lastHand=t?.hand??null;lastPhase=t?.phase??null;lastPowerAt=t?.lastPower?.at??null;
+  state=next;render();
+}
 async function connect(){
   streamController?.abort();streamController=new AbortController();
   try{const r=await fetch('/api/events',{headers:{Authorization:`Bearer ${token}`},signal:streamController.signal});if(!r.ok)throw Error('Disconnected');const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='';$('#connection')?.classList.remove('offline');
@@ -64,9 +84,12 @@ function actionControls(t,me){
   const fantasy=fantasyControls(t,state.user,ui());if(fantasy!==null)return fantasy;
   const l=t.legal,finished=['waiting','complete'].includes(t.phase);
   if(l){const min=Math.min(l.minRaiseTo,l.maxRaiseTo),verb=t.currentBet?'Raise to':'Bet';
-    return `<div class="your-turn"><span class="status-dot"></span><strong>Your turn</strong><span id="timer" data-deadline="${t.deadline}"></span><small>${l.fullCall?`${chips(l.toCall)} to call`:'No bet to match. You can check.'}</small></div><div class="action-controls"><button class="btn fold" data-bet="fold">Fold</button><button class="btn check" data-bet="${l.fullCall?'call':'check'}">${l.fullCall?`Call ${chips(l.toCall)}`:'Check'}</button><button class="btn primary raise-submit" data-do="raise" ${!l.canRaise?'disabled':''}><span>${verb}</span><strong id="raise-total">${chips(min)}</strong> ${icon('arrow')}</button></div>${l.canRaise?`<div class="bet-sizing"><label class="raise-amount"><span>${verb.toUpperCase()} ${tableUnit()===1?'CHIPS':'$'}</span><input type="number" id="raise" aria-label="${verb} total in ${tableUnit()===1?'chips':'dollars'}" step="${tableUnit()===1?1:0.01}" min="${min/tableUnit()}" max="${l.maxRaiseTo/tableUnit()}" value="${min/tableUnit()}"></label><input type="range" id="raise-slider" aria-label="${verb} amount slider" min="${min}" max="${l.maxRaiseTo}" value="${min}" step="1"><div class="raise-presets">${[['Min',min],['½ pot',Math.min(l.maxRaiseTo,Math.max(l.minRaiseTo,t.currentBet+Math.floor((t.pot+l.fullCall)/2)))],['Pot',Math.min(l.maxRaiseTo,Math.max(l.minRaiseTo,t.currentBet+t.pot+l.fullCall))],['All-in',l.maxRaiseTo]].map(([n,v])=>`<button data-amount="${v}">${n}</button>`).join('')}</div></div><div class="bet-explainer">Total this round, including ${chips(me.bet||0)} already committed. <span>Max ${chips(l.maxRaiseTo)}</span></div>`:'<div class="bet-explainer">Raising is unavailable. You can call, check, or fold as shown.</div>'}`;
+    const presets=t.phase==='preflop'&&t.currentBet<=t.bb
+      ?[['Min',min],['2.5×',Math.min(l.maxRaiseTo,Math.max(l.minRaiseTo,Math.round(t.bb*2.5)))],['3×',Math.min(l.maxRaiseTo,Math.max(l.minRaiseTo,t.bb*3))],['All-in',l.maxRaiseTo]]
+      :[['Min',min],['½ pot',Math.min(l.maxRaiseTo,Math.max(l.minRaiseTo,t.currentBet+Math.floor((t.pot+l.fullCall)/2)))],['Pot',Math.min(l.maxRaiseTo,Math.max(l.minRaiseTo,t.currentBet+t.pot+l.fullCall))],['All-in',l.maxRaiseTo]];
+    return `<div class="your-turn"><span class="status-dot"></span><strong>Your turn</strong><span id="timer" data-deadline="${t.deadline}"></span><small>${l.fullCall?`${chips(l.toCall)} to call`:'No bet to match. You can check.'}</small></div><div class="action-controls"><button class="btn fold" data-bet="fold">Fold <kbd class="hotkey">F</kbd></button><button class="btn check" data-bet="${l.fullCall?'call':'check'}">${l.fullCall?`Call ${chips(l.toCall)}`:'Check'} <kbd class="hotkey">C</kbd></button><button class="btn primary raise-submit" data-do="raise" ${!l.canRaise?'disabled':''}><span>${verb}</span><strong id="raise-total">${chips(min)}</strong> ${icon('arrow')}${l.canRaise?'<kbd class="hotkey">R</kbd>':''}</button></div>${l.canRaise?`<div class="bet-sizing"><label class="raise-amount"><span>${verb.toUpperCase()} ${tableUnit()===1?'CHIPS':'$'}</span><input type="number" id="raise" aria-label="${verb} total in ${tableUnit()===1?'chips':'dollars'}" step="${tableUnit()===1?1:0.01}" min="${min/tableUnit()}" max="${l.maxRaiseTo/tableUnit()}" value="${min/tableUnit()}"></label><input type="range" id="raise-slider" aria-label="${verb} amount slider" min="${min}" max="${l.maxRaiseTo}" value="${min}" step="1"><div class="raise-presets">${presets.map(([n,v])=>`<button data-amount="${v}">${n}</button>`).join('')}</div></div><div class="bet-explainer">Total this round, including ${chips(me.bet||0)} already committed. <span>Max ${chips(l.maxRaiseTo)} · Shortcuts: F / C / R</span></div>`:'<div class="bet-explainer">Raising is unavailable. You can call, check, or fold as shown.</div>'}`;
   }
-  if(finished)return `<div class="between-hands"><div><strong>${t.phase==='complete'?'Ready for the next hand?':'Make yourself at home.'}</strong><small>${me.stack===0?'Rebuy to get back in.':t.owner?'Invite friends or fill open seats with bots.':'Waiting for the host to deal.'}</small></div><div class="between-buttons">${me.stack<t.buyin?'<button class="btn outline" data-do="rebuy">Rebuy</button>':''}${t.owner?`<button class="btn outline" data-do="bot" ${t.players.length>=6?'disabled':''}>${icon('plus')} Add bot</button><button class="btn primary" data-do="start" ${t.players.filter(p=>p.stack>0).length<2?'disabled':''}>Deal ${t.hand?'next':'first'} hand ${icon('arrow')}</button>`:''}</div></div>`;
+  if(finished)return `<div class="between-hands"><div><strong>${t.phase==='complete'?'Ready for the next hand?':'Make yourself at home.'}</strong><small>${t.autoDeal&&t.autoDealAt?`Auto-dealing next hand in <span data-draft-deadline="${t.autoDealAt}"></span>`:me.stack===0?'Rebuy to get back in.':t.owner?'Invite friends or fill open seats with bots.':'Waiting for the host to deal.'}</small></div><div class="between-buttons">${me.stack<t.buyin?'<button class="btn outline" data-do="rebuy">Rebuy</button>':''}${t.owner?`<button class="btn outline ${t.autoDeal?'is-autodeal-on':''}" data-do="autoDeal" aria-pressed="${Boolean(t.autoDeal)}">Auto-deal: ${t.autoDeal?'On':'Off'}</button><button class="btn outline" data-do="bot" ${t.players.length>=6?'disabled':''}>${icon('plus')} Add bot</button><button class="btn primary" data-do="start" ${t.players.filter(p=>p.stack>0).length<2?'disabled':''}>Deal ${t.hand?'next':'first'} hand ${icon('arrow')}</button>`:''}</div></div>`;
   return `<div class="waiting-action"><span class="thinking-orbit">${icon('clock')}</span><div><strong>${esc(t.players.find(p=>p.id===t.turn)?.name||'Dealer')} is thinking<span class="thinking-dots">…</span></strong><small>${me.folded?'You folded. You’ll be back next hand.':!me.inHand?'You’re seated for the next hand.':me.stack===0?'You’re all-in. Watch the board.':'Your actions will appear here when it’s your turn.'}</small></div><span id="timer" data-deadline="${t.deadline}"></span></div>`;
 }
 function tableView(){
@@ -139,10 +162,10 @@ document.addEventListener('click',async e=>{
     case 'create':createModal();break;
     case 'close':$('#modal').innerHTML='';break;
     case 'practice':await practice();break;
-    case 'bot':case 'start':case 'rebuy':await api(b.dataset.do);break;
+    case 'bot':case 'start':case 'rebuy':case 'autoDeal':await api(b.dataset.do);break;
     case 'leave':if(await api('leave')){if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});focusMode=false;history.replaceState(null,'','/');view='lobby';render();}break;
     case 'raise':await api('bet',{type:'raise',amount:Math.round(Number($('#raise').value)*tableUnit())});break;
-    case 'sound':sound=!sound;localStorage.setItem('river-sound',sound);if(sound)beep();render();break;
+    case 'sound':sound=!sound;localStorage.setItem('river-sound',sound);if(sound)playCue('turn');render();break;
     case 'invite':{const url=`${location.origin}/?room=${state.table.id}`;try{await navigator.clipboard.writeText(url);toast('Room invite copied. Send it to your friends.');}catch{modal('Invite your people.',`<p>Share this link with friends on the same network.</p><input aria-label="Room invite link" readonly value="${esc(url)}"><p>For another device, replace localhost with this computer’s network address.</p>`);}break;}
   }
 });
@@ -150,6 +173,15 @@ document.addEventListener('change',e=>{if(e.target.id==='game-mode'){const fanta
 document.addEventListener('input',e=>{if(e.target.id==='raise-slider')syncRaise(Number(e.target.value));if(e.target.id==='raise'){const cents=Math.round(Number(e.target.value)*tableUnit());if($('#raise-slider'))$('#raise-slider').value=cents;if($('#raise-total'))$('#raise-total').textContent=chips(cents);}});
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&focusMode){focusMode=false;render();}});
 document.addEventListener('submit',async e=>{e.preventDefault();const fields=Object.fromEntries(new FormData(e.target));if(e.target.id==='create-form'){if(await api('create',fields))$('#modal').innerHTML='';}if(e.target.id==='profile-form'){if(await api('profile',fields))$('#modal').innerHTML='';}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#modal').innerHTML)$('#modal').innerHTML='';else if(focusMode){focusMode=false;render();}}if(e.key==='Tab'&&$('#modal .modal-card')){const els=[...$('#modal').querySelectorAll('button,input,select')];if(e.shiftKey&&document.activeElement===els[0]){e.preventDefault();els.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===els.at(-1)){e.preventDefault();els[0].focus();}}});
+document.addEventListener('keydown',async e=>{
+  if(e.key==='Escape'){if($('#modal').innerHTML)$('#modal').innerHTML='';else if(focusMode){focusMode=false;render();}}
+  if(e.key==='Tab'&&$('#modal .modal-card')){const els=[...$('#modal').querySelectorAll('button,input,select')];if(e.shiftKey&&document.activeElement===els[0]){e.preventDefault();els.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===els.at(-1)){e.preventDefault();els[0].focus();}return;}
+  if(!$('#modal').innerHTML&&state?.table?.legal&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)){
+    const key=e.key.toLowerCase(),l=state.table.legal;
+    if(key==='f'){e.preventDefault();await api('bet',{type:'fold'});}
+    else if(key==='c'){e.preventDefault();await api('bet',{type:l.fullCall?'call':'check'});}
+    else if(key==='r'&&l.canRaise&&$('#raise')){e.preventDefault();await api('bet',{type:'raise',amount:Math.round(Number($('#raise').value)*tableUnit())});}
+  }
+});
 async function init(){try{const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});const data=await r.json();token=data.token;localStorage.setItem('river-token',token);state=data;render();const room=new URLSearchParams(location.search).get('room');if(room&&!state.table)await api('join',{tableId:room});connect();}catch{$('#app').innerHTML='<div class="load-error">Couldn’t reach the poker room. Refresh to reconnect.</div>';}}
 init();

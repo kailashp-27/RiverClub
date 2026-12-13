@@ -11,7 +11,7 @@ const root=path.dirname(fileURLToPath(import.meta.url));
 const dataDir=process.env.DATA_DIR||path.join(root,'data'); fs.mkdirSync(dataDir,{recursive:true});
 const saveFile=path.join(dataDir,'state.json');
 const presets=[['Table 01','Public',50,100,10000],['Table 02','Public',100,200,20000],['Table 03','Public',500,1000,100000]];
-const newTable=(name,sb,bb,buyin,tier='Private')=>({id:randomBytes(4).toString('hex'),name,tier,sb,bb,buyin,players:[],phase:'waiting',hand:0,dealer:5,board:[],log:[],owner:null,created:Date.now()});
+const newTable=(name,sb,bb,buyin,tier='Private')=>({id:randomBytes(4).toString('hex'),name,tier,sb,bb,buyin,players:[],phase:'waiting',hand:0,dealer:5,board:[],log:[],owner:null,autoDeal:false,autoDealAt:null,created:Date.now()});
 let state={users:{},tables:presets.map(([name,tier,sb,bb,buyin])=>newTable(name,sb,bb,buyin,tier))};
 if(fs.existsSync(saveFile)) state=JSON.parse(fs.readFileSync(saveFile,'utf8'));
 for(const u of Object.values(state.users)) initializeWallet(u);
@@ -78,7 +78,14 @@ function command(u,body){
       const p=t.players.find(p=>p.id===u.id);if(p.eliminated)throw Error('Already eliminated.');
       p.place=t.players.filter(p=>!p.eliminated).length;p.eliminated=true;t.fantasy.forfeited=(t.fantasy.forfeited||0)+p.stack;p.stack=0;finishTournament(t);break;
     }
-    case 'start': if(!t||t.owner!==u.id) throw Error('Only the host can deal.'); if(active(t)) throw Error('A hand is already in progress.'); startHand(t); break;
+    case 'start': if(!t||t.owner!==u.id) throw Error('Only the host can deal.'); if(active(t)) throw Error('A hand is already in progress.'); t.autoDealAt=null; startHand(t); break;
+    case 'autoDeal': {
+      if(!t||t.owner!==u.id) throw Error('Only the host can toggle auto-deal.');
+      t.autoDeal=!t.autoDeal;
+      const canDeal=t.autoDeal&&['waiting','complete'].includes(t.phase)&&(t.mode!=='fantasy'||t.fantasy.status==='playing')&&t.players.filter(p=>p.stack>0).length>=2;
+      t.autoDealAt=canDeal?Date.now()+4000:null;
+      break;
+    }
     case 'bet': if(!t) throw Error('Join a table first.'); act(t,u.id,body.type,body.amount); break;
     case 'rebuy': {
       if(t?.mode==='fantasy')throw Error('Tournament rebuys are disabled.');
@@ -97,7 +104,7 @@ function command(u,body){
       if(active(t)&&p.inHand) throw Error('Finish this hand before cashing out.');
       u.balance+=p.stack; t.players=t.players.filter(p=>p.id!==u.id);
       if(t.owner===u.id) t.owner=t.players.find(p=>!p.bot)?.id||null;
-      if(!t.owner) { t.players=[]; t.phase='waiting'; t.board=[]; t.result=null; t.turn=null; }
+      if(!t.owner) { t.players=[]; t.phase='waiting'; t.board=[]; t.result=null; t.turn=null; t.autoDeal=false; t.autoDealAt=null; }
       break;
     }
     default: throw Error('Unknown command.');
@@ -159,6 +166,11 @@ setInterval(()=>{
         if(p.bot&&Date.now()>timers.get(t.id).at||Date.now()>t.powerWindow.until){if(p.bot&&Date.now()<=t.powerWindow.until&&shouldBotReplaceRiver(t,p))usePower(t,p.id);else passRiver(t,p.id);timers.delete(t.id);broadcast();}continue;
       }
     }
+    if(t.autoDeal&&['waiting','complete'].includes(t.phase)&&(t.mode!=='fantasy'||t.fantasy.status==='playing')&&t.players.filter(p=>p.stack>0).length>=2){
+      if(!t.autoDealAt){t.autoDealAt=Date.now()+4000;broadcast();}
+      else if(Date.now()>=t.autoDealAt){t.autoDealAt=null;startHand(t);timers.delete(t.id);broadcast();}
+      continue;
+    } else if(t.autoDealAt){t.autoDealAt=null;}
     if(!active(t)||!t.turn) {timers.delete(t.id);continue;}
     const p=t.players.find(p=>p.id===t.turn);
     if(p?.bot){

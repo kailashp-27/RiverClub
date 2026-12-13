@@ -19,6 +19,9 @@ test('two-player multiplayer flow, privacy, wallet accounting, and persistence',
     let r=await post('action',{action:'create',name:'Friends',stakes:'low'},a.token);const id=r.data.table.id;assert.equal(r.data.user.balance,990000);
     r=await post('action',{action:'join',tableId:id},b.token);assert.equal(r.status,200);assert.equal(r.data.table.owner,false);
     assert.equal((await post('action',{action:'start'},b.token)).status,400);
+    assert.equal((await post('action',{action:'autoDeal'},b.token)).status,400);
+    const ad=await post('action',{action:'autoDeal'},a.token);assert.equal(ad.status,200);assert.equal(ad.data.table.autoDeal,true);assert.ok(ad.data.table.autoDealAt>Date.now());
+    const adOff=await post('action',{action:'autoDeal'},a.token);assert.equal(adOff.data.table.autoDeal,false);assert.equal(adOff.data.table.autoDealAt,null);
     assert.ok(!(await get(b.token)).tables.some(t=>t.id===id),'private rooms must be unlisted');
     const controller=new AbortController();
     const events=await fetch(`http://127.0.0.1:${port}/api/events`,{headers:{Authorization:`Bearer ${b.token}`},signal:controller.signal});

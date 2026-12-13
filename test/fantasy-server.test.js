@@ -41,8 +41,18 @@ test('multiplayer fantasy draft, private X-Ray, river interrupt, surrender, priz
     await post({action:'leave'},a.token);await post({action:'leave'},b.token);assert.equal((await get(a.token)).table,null);
     assert.equal((await get(a.token)).user.balance+(await get(b.token)).user.balance,2000000);
     // The alternative auction route is also reachable through the real API.
-    r=await post({action:'create',mode:'fantasy',draftMode:'auction',stakes:'micro',name:'Auction'},a.token);const auctionId=r.data.table.id;await post({action:'join',tableId:auctionId},b.token);await post({action:'beginDraft'},a.token);
+    r=await post({action:'create',mode:'fantasy',draftMode:'auction',blindSpeed:'turbo',tier:'Public',stakes:'micro',name:'Auction'},a.token);const auctionId=r.data.table.id;
+    assert.equal(r.data.table.fantasy.blindInterval,3);
+    assert.ok((await get(c.token)).tables.some(t=>t.id===auctionId&&t.mode==='fantasy'&&t.name==='Auction'));
+    await post({action:'join',tableId:auctionId},b.token);await post({action:'beginDraft'},a.token);
     assert.equal((await post({action:'draft',type:'bid',amount:10000},a.token)).status,400);
     await post({action:'draft',type:'bid',amount:500},a.token);r=await post({action:'draft',type:'pass'},b.token);assert.equal(r.data.table.fantasy.status,'playing');assert.equal(r.data.table.players.find(p=>p.id===a.user.id).stack,9500);assert.equal(r.data.table.fantasy.auctionSink,500);
+    // Once draft begins, public Fantasy tournament leaves the open lobby list.
+    assert.ok(!(await get(c.token)).tables.some(t=>t.id===auctionId));
+    // Verify turbo blind interval doubles on hand 4 (index 3).
+    for(let h=0;h<4;h++){await post({action:'start'},a.token);const cur=await get(a.token);if(h===3)assert.equal(cur.table.bb,200);const turn=cur.table.turn===a.user.id?a:b;await post({action:'bet',type:'fold'},turn.token);}
+    await post({action:'surrender'},b.token);await post({action:'leave'},a.token);await post({action:'leave'},b.token);
+    // After all humans leave finished public Fantasy table, it is pruned.
+    assert.ok(!(await get(c.token)).tables.some(t=>t.id===auctionId));
   }finally{if(child?.exitCode===null)await stop();rmSync(dir,{recursive:true,force:true});}
 });

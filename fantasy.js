@@ -5,9 +5,10 @@ export {avatars};
 const ids=avatars.map(a=>a.id);
 const compare=(a,b)=>{for(let i=0;i<Math.max(a.length,b.length);i++)if((a[i]||0)!==(b[i]||0))return (a[i]||0)-(b[i]||0);return 0;};
 export function seasonKey(now=Date.now()){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit'}).formatToParts(new Date(now));return `${parts.find(p=>p.type==='year').value}-${parts.find(p=>p.type==='month').value}`;}
-export function initializeFantasy(t,method='snake'){
+export function initializeFantasy(t,method='snake',blindInterval=5){
   if(!['snake','auction'].includes(method))throw Error('Choose snake or auction.');
-  t.mode='fantasy';t.fantasy={id:randomUUID(),method,status:'lobby',season:null,auctionSink:0,events:[],scoredHands:[],prize:t.buyin,paid:false};
+  const interval=[3,5,8].includes(Number(blindInterval))?Number(blindInterval):5;
+  t.mode='fantasy';t.fantasy={id:randomUUID(),method,blindInterval:interval,status:'lobby',season:null,auctionSink:0,events:[],scoredHands:[],prize:t.buyin,paid:false};
 }
 function draftTurn(t,id){t.draft.turn=id;t.draft.deadline=Date.now()+25000;}
 export function beginDraft(t){
@@ -74,7 +75,8 @@ export function autoDraft(t){
 export function prepareFantasyHand(t){
   if(t.mode!=='fantasy')return;
   if(t.fantasy.status!=='playing')throw Error('Complete the draft before dealing.');
-  t.bb=100*2**Math.min(12,Math.floor((t.hand||0)/5));t.sb=t.bb/2;
+  const step=t.fantasy.blindInterval||5;
+  t.bb=100*2**Math.min(12,Math.floor((t.hand||0)/step));t.sb=t.bb/2;
 }
 export function rememberHand(t){
   t.handSecrets={initialCards:Object.fromEntries(t.players.map(p=>[p.id,p.cards.map(c=>({...c}))])),startStacks:Object.fromEntries(t.players.map(p=>[p.id,p.stack+p.total])),uses:[]};

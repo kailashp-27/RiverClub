@@ -11,11 +11,12 @@ const root=path.dirname(fileURLToPath(import.meta.url));
 const dataDir=process.env.DATA_DIR||path.join(root,'data'); fs.mkdirSync(dataDir,{recursive:true});
 const saveFile=path.join(dataDir,'state.json');
 const presets=[['Table 01','Public',50,100,10000],['Table 02','Public',100,200,20000],['Table 03','Public',500,1000,100000]];
-const newTable=(name,sb,bb,buyin,tier='Private')=>({id:randomBytes(4).toString('hex'),name,tier,sb,bb,buyin,players:[],phase:'waiting',hand:0,dealer:5,board:[],log:[],owner:null,autoDeal:false,autoDealAt:null,created:Date.now()});
-let state={users:{},tables:presets.map(([name,tier,sb,bb,buyin])=>newTable(name,sb,bb,buyin,tier))};
+const newTable=(name,sb,bb,buyin,tier='Private',preset=false)=>({id:randomBytes(4).toString('hex'),name,tier,preset,sb,bb,buyin,players:[],phase:'waiting',hand:0,dealer:5,board:[],log:[],owner:null,autoDeal:false,autoDealAt:null,created:Date.now()});
+let state={users:{},tables:presets.map(([name,tier,sb,bb,buyin])=>newTable(name,sb,bb,buyin,tier,true))};
 if(fs.existsSync(saveFile)) state=JSON.parse(fs.readFileSync(saveFile,'utf8'));
 for(const u of Object.values(state.users)) initializeWallet(u);
-state.tables.filter(t=>t.tier!=='Private').forEach((t,i)=>{t.name=`Table ${String(i+1).padStart(2,'0')}`;t.tier='Public';});
+state.tables.filter((t,i)=>t.preset||(i<3&&t.tier!=='Private'&&!t.custom)).forEach((t,i)=>{t.name=`Table ${String(i+1).padStart(2,'0')}`;t.tier='Public';t.preset=true;});
+const pruneTables=()=>{state.tables=state.tables.filter(t=>t.preset||t.players.some(p=>!p.bot&&!p.left));};
 const save=()=>{fs.writeFileSync(saveFile+'.tmp',JSON.stringify(state));fs.renameSync(saveFile+'.tmp',saveFile);};
 const streams=new Map(); const botNames=['Atlas','Luna','Maverick','Cleo','Ace','Nova'];
 const seated=id=>state.tables.find(t=>t.players.some(p=>p.id===id&&!p.left));
@@ -27,11 +28,11 @@ function snapshot(id) {
   const u=state.users[id],t=seated(id);
   const season=seasonKey(),leaderboard=Object.values(state.seasons?.[season]?.entries||{}).sort((a,b)=>b.points-a.points||b.wins-a.wins||a.name.localeCompare(b.name)).map(({awards,...e},i)=>({...e,rank:i+1}));
   const history=Object.fromEntries(Object.entries(state.seasons||{}).map(([key,value])=>[key,Object.values(value.entries).sort((a,b)=>b.points-a.points||b.wins-a.wins||a.name.localeCompare(b.name)).slice(0,50).map(({awards,...e},i)=>({...e,rank:i+1}))]));
-  return {fantasy:{season,history,leaderboard:leaderboard.slice(0,50),me:leaderboard.find(e=>e.id===id)||null,awards:state.seasons?.[season]?.entries[id]?.awards||[]},user:{id,name:u.name,balance:u.balance,bonusCount:u.bonusCount,dailyBonus:DAILY_BONUS,nextBonusAt:nextNoon(u.lastBonusAt)},tables:state.tables.filter(t=>t.tier!=='Private').map(t=>({id:t.id,name:t.name,tier:t.tier,sb:t.sb,bb:t.bb,buyin:t.buyin,seats:t.players.length,bots:t.players.filter(p=>p.bot).length,phase:t.phase})),table:t?view(t,id):null};
+  return {fantasy:{season,history,leaderboard:leaderboard.slice(0,50),me:leaderboard.find(e=>e.id===id)||null,awards:state.seasons?.[season]?.entries[id]?.awards||[]},user:{id,name:u.name,balance:u.balance,bonusCount:u.bonusCount,dailyBonus:DAILY_BONUS,nextBonusAt:nextNoon(u.lastBonusAt)},tables:state.tables.filter(t=>t.tier!=='Private'&&(t.mode!=='fantasy'||t.fantasy?.status==='lobby')).map(t=>({id:t.id,name:t.name,tier:t.tier,mode:t.mode||'classic',method:t.fantasy?.method||null,sb:t.sb,bb:t.bb,buyin:t.buyin,seats:t.players.length,bots:t.players.filter(p=>p.bot).length,phase:t.phase})),table:t?view(t,id):null};
 }
-function broadcast(){for(const t of state.tables)syncFantasy(t,state);save(); for(const [id,set] of streams) for(const res of set) res.write(`data: ${JSON.stringify(snapshot(id))}\n\n`); }
+function broadcast(){for(const t of state.tables)syncFantasy(t,state);pruneTables();save(); for(const [id,set] of streams) for(const res of set) res.write(`data: ${JSON.stringify(snapshot(id))}\n\n`); }
 function creditDueBonuses(){let changed=false;for(const u of Object.values(state.users))if(creditDailyBonus(u))changed=true;if(changed)broadcast();}
-creditDueBonuses();for(const t of state.tables)syncFantasy(t,state);save();
+creditDueBonuses();for(const t of state.tables)syncFantasy(t,state);pruneTables();save();
 const cleanName=(v,max=24)=>String(v||'').trim().replace(/[<>\x00-\x1f]/g,'').slice(0,max);
 function join(t,u){
   if(seated(u.id)) throw Error('Leave your current table first.');
@@ -58,7 +59,10 @@ function command(u,body){
       const stakes={micro:[25,50,5000],low:[50,100,10000],mid:[100,200,20000],high:[500,1000,100000]}[body.stakes];
       if(!stakes) throw Error('Choose a stakes level.');
       if(body.mode&&!['classic','fantasy'].includes(body.mode))throw Error('Choose classic or fantasy.');
-      t=newTable(cleanName(body.name,32)||`${u.name}’s table`,...stakes);if(body.mode==='fantasy'){initializeFantasy(t,body.draftMode||'snake');t.sb=50;t.bb=100;}join(t,u); state.tables.push(t); break;
+      const tier=body.tier==='Public'?'Public':'Private';
+      const speeds={turbo:3,standard:5,deep:8};
+      const blindInterval=speeds[body.blindSpeed]??Number(body.blindSpeed||5);
+      t=newTable(cleanName(body.name,32)||`${u.name}’s table`,...stakes,tier);t.custom=true;if(body.mode==='fantasy'){initializeFantasy(t,body.draftMode||'snake',blindInterval);t.sb=50;t.bb=100;}join(t,u); state.tables.push(t); break;
     }
     case 'bot': {
       if(!t||t.owner!==u.id) throw Error('Only the host can add bots.');
